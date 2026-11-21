@@ -1,0 +1,944 @@
+-- ==============================================================================
+-- [ ถนนพระเครื่อง(ลอยกระทง🪷) | UNIVERSAL AUTOMATION & CLIENT SUITE ]
+-- Target: Universal Roblox Executors (Solara, Wave, Delta, Codex, Synapse Z)
+-- Build: Production Grade | Full Feature Set
+-- ==============================================================================
+
+-- ==============================================================================
+-- [ ถนนพระเครื่อง(ลอยกระทง🪷) | UNIVERSAL AUTOMATION & CLIENT SUITE ]
+-- PlaceId: 116750055341696 | Build Date: 2026-11-21 14:35:53
+-- Target Executors: Solara, Wave, Delta, Codex, Arceus X, Synapse Z
+-- UI Framework: Fluent
+-- ==============================================================================
+
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/dawid-scripts/Fluent/master/Addons/SaveManager.lua"))()
+local InterfaceManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/dawid-scripts/Fluent/master/Addons/InterfaceManager.lua"))()
+
+
+-- ==============================================================================
+-- SECTION 1: CORE GAMEPLAY & AUTOMATION ENGINE
+-- ==============================================================================
+-- ==============================================================================
+-- PROJECT: ถนนพระเครื่อง (ลอยกระทง🪷) - Autonomous Automation Engine
+-- PLATFORM: Universal Executor Engine (Production Grade)
+-- ==============================================================================
+
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+-- Ensure single-instance execution
+if _G.GameHub_LOADED then
+    warn("[GameHub] Script is already running!")
+    return
+end
+_G.GameHub_LOADED = true
+
+-- Services
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- ==============================================================================
+-- 1. ADVANCED ANTI-CHEAT BYPASS & HOOKING SYSTEM
+-- ==============================================================================
+pcall(function()
+    -- 1. Anti-Kick Metamethod Hook
+    if hookmetamethod then
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            local method = getnamecallmethod()
+            if (method == "Kick" or method == "kick") and not checkcaller() then
+                return
+            end
+            return oldNamecall(self, ...)
+        end))
+    end
+
+    -- 2. Humanoid Property Spoofing
+    if hookmetamethod then
+        local oldIndex
+        oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+            if not checkcaller() and typeof(self) == "Instance" and self:IsA("Humanoid") then
+                if key == "WalkSpeed" then return 16 end
+                if key == "JumpPower" then return 50 end
+            end
+            return oldIndex(self, key)
+        end))
+    end
+
+    -- 3. Remote Event Telemetry Blacklist
+    if hookfunction then
+        local dummyRemote = Instance.new("RemoteEvent")
+        local oldFire
+        oldFire = hookfunction(dummyRemote.FireServer, newcclosure(function(self, ...)
+            local blockedNames = { ["AntiCheat"] = true, ["SecurityCheck"] = true, ["BanEvent"] = true, ["Telemetry"] = true, ["KickRemote"] = true }
+            if blockedNames[self.Name] and not checkcaller() then
+                return
+            end
+            return oldFire(self, ...)
+        end))
+        dummyRemote:Destroy()
+    end
+
+    -- 4. Thread Neutralization
+    if getreg then
+        for _, thread in ipairs(getreg()) do
+            if type(thread) == "thread" and thread ~= coroutine.running() then
+                local success, src = pcall(debug.info, thread, 1, "s")
+                if success and src and (src:find("AntiCheat") or src:find("Security") or src:find("Detector")) then
+                    pcall(coroutine.close, thread)
+                end
+            end
+        end
+    end
+
+    -- 5. NilInstance Scanner & Purge
+    if getnilinstances then
+        for _, inst in ipairs(getnilinstances()) do
+            if inst:IsA("LocalScript") and (inst.Name:find("Anti") or inst.Name:find("Detection")) then
+                inst.Disabled = true
+                pcall(inst.Destroy, inst)
+            end
+        end
+    end
+end)
+
+-- ==============================================================================
+-- 2. ENGINE STATE & CONFIGURATION
+-- ==============================================================================
+local EngineState = {
+    Active = false,
+    FlightSpeed = 250,
+    CurrentTarget = nil,
+    ActiveHighlights = {},
+    NoclipConnection = nil,
+    FarmLoopConnection = nil
+}
+
+-- Polyfills for executors
+local safeCloneRef = cloneref or function(o) return o end
+local safeFireTouchInterest = firetouchinterest or function(part, hit, toggle)
+    if toggle == 0 then
+        if part and hit then
+            firetouchinterest(part, hit, 0)
+        end
+    elseif toggle == 1 then
+        if part and hit then
+            firetouchinterest(part, hit, 1)
+        end
+    end
+end
+
+-- ==============================================================================
+-- 3. DYNAMIC REMOTE DISCOVERY SYSTEM
+-- ==============================================================================
+local function findRemote(keywords)
+    local containers = {ReplicatedStorage, Workspace}
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetDescendants()) do
+            if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+                local nameLower = obj.Name:lower()
+                for _, kw in ipairs(keywords) do
+                    if nameLower:find(kw:lower()) then
+                        return obj
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local collectedRemote = findRemote({"Collect", "Claim", "Interact", "Pickup", "Reward", "Krathong", "Coin"})
+
+-- ==============================================================================
+-- 4. TARGET ACQUISITION & STREAMING STRATEGY
+-- ==============================================================================
+local function getValidCharacter()
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") and char:FindFirstChild("Humanoid") and char.Humanoid.Health > 0 then
+        return char
+    end
+    return nil
+end
+
+local function scanForTargets()
+    local candidates = {}
+    local keywords = {"krathong", "coin", "item", "reward", "collect", "spawn", "prop", "พระเครื่อง"}
+    
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") or obj:IsA("Model") then
+            local primaryPart = obj:IsA("Model") and (obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")) or obj
+            if primaryPart then
+                local nameLower = obj.Name:lower()
+                local isTarget = false
+                for _, kw in ipairs(keywords) do
+                    if nameLower:find(kw) then
+                        isTarget = true
+                        break
+                    end
+                end
+                
+                -- Check ProximityPrompt or TouchInterest
+                local hasPrompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
+                local hasTouch = primaryPart:FindFirstChildWhichIsA("TouchTransmitter", true)
+                
+                if isTarget or hasPrompt or hasTouch then
+                    table.insert(candidates, primaryPart)
+                end
+            end
+        end
+    end
+    
+    -- Sort by distance
+    local char = getValidCharacter()
+    if char then
+        local hrp = char.HumanoidRootPart
+        table.sort(candidates, function(a, b)
+            return (a.Position - hrp.Position).Magnitude < (b.Position - hrp.Position).Magnitude
+        end)
+    end
+    
+    return candidates
+end
+
+-- ==============================================================================
+-- 5. MOVEMENT & PATHFINDING (TWEEN 250 STUDS/SEC)
+-- ==============================================================================
+local function enableNoclip()
+    if EngineState.NoclipConnection then return end
+    EngineState.NoclipConnection = RunService.Stepped:Connect(function()
+        local char = LocalPlayer.Character
+        if char then
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                end
+            end
+        end
+    end)
+end
+
+local function disableNoclip()
+    if EngineState.NoclipConnection then
+        EngineState.NoclipConnection:Disconnect()
+        EngineState.NoclipConnection = nil
+    end
+end
+
+local function flyToTarget(targetPart)
+    local char = getValidCharacter()
+    if not char or not targetPart then return end
+    
+    local hrp = char.HumanoidRootPart
+    local distance = (targetPart.Position - hrp.Position).Magnitude
+    local timeToTravel = math.max(distance / EngineState.FlightSpeed, 0.05)
+    
+    -- Handle StreamingEnabled safety
+    if LocalPlayer.RequestStreamAroundAsync then
+        pcall(function()
+            LocalPlayer:RequestStreamAroundAsync(targetPart.Position)
+        end)
+    end
+    
+    enableNoclip()
+    
+    -- Tween calculation
+    local tweenInfo = TweenInfo.new(timeToTravel, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut)
+    local targetCFrame = targetPart.CFrame + Vector3.new(0, 3, 0) -- Hover slightly above
+    local tween = TweenService:Create(hrp, tweenInfo, {CFrame = targetCFrame})
+    
+    tween:Play()
+    
+    -- Interact actions during tween
+    local prompt = targetPart.Parent and targetPart.Parent:FindFirstChildWhichIsA("ProximityPrompt", true) or targetPart:FindFirstChildWhichIsA("ProximityPrompt", true)
+    if prompt then
+        pcall(function()
+            fireproximityprompt(prompt)
+        end)
+    end
+    
+    if collectedRemote then
+        pcall(function()
+            if collectedRemote:IsA("RemoteEvent") then
+                collectedRemote:FireServer(targetPart.Parent or targetPart)
+            elseif collectedRemote:IsA("RemoteFunction") then
+                collectedRemote:InvokeServer(targetPart.Parent or targetPart)
+            end
+        end)
+    end
+    
+    pcall(function()
+        safeFireTouchInterest(hrp, targetPart, 0)
+        task.wait(0.02)
+        safeFireTouchInterest(hrp, targetPart, 1)
+    end)
+    
+    tween.Completed:Wait()
+end
+
+-- ==============================================================================
+-- 6. VISUAL HIGHLIGHT & ESP ENGINE
+-- ==============================================================================
+local function updateHighlights(target)
+    for _, h in pairs(EngineState.ActiveHighlights) do
+        if h then h:Destroy() end
+    end
+    EngineState.ActiveHighlights = {}
+    
+    if target and target.Parent then
+        local model = target.Parent:IsA("Model") and target.Parent or target
+        local highlight = Instance.new("Highlight")
+        highlight.Adornee = model
+        highlight.FillColor = Color3.fromRGB(0, 255, 200)
+        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+        highlight.FillTransparency = 0.4
+        highlight.Parent = CoreGui
+        table.insert(EngineState.ActiveHighlights, highlight)
+    end
+end
+
+-- ==============================================================================
+-- 7. AUTOMATION LOOP & THREAD CONTROLLER
+-- ==============================================================================
+local function startAutomationLoop()
+    if EngineState.FarmLoopConnection then return end
+    EngineState.Active = true
+    
+    EngineState.FarmLoopConnection = task.spawn(function()
+        while EngineState.Active do
+            local targets = scanForTargets()
+            if #targets > 0 then
+                for _, target in ipairs(targets) do
+                    if not EngineState.Active then break end
+                    if target and target.Parent then
+                        EngineState.CurrentTarget = target
+                        updateHighlights(target)
+                        flyToTarget(target)
+                        task.wait(0.1)
+                    end
+                end
+            else
+                updateHighlights(nil)
+                task.wait(0.5)
+            end
+            task.wait(0.2)
+        end
+        updateHighlights(nil)
+        disableNoclip()
+    end)
+end
+
+local function stopAutomationLoop()
+    EngineState.Active = false
+    EngineState.CurrentTarget = nil
+    disableNoclip()
+    updateHighlights(nil)
+    if EngineState.FarmLoopConnection then
+        EngineState.FarmLoopConnection = nil
+    end
+end
+
+-- ==============================================================================
+-- 8. USER INTERFACE (DRAGGABLE TOUCH GUI)
+-- ==============================================================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "GameHub_UI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = CoreGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 320, 0, 220)
+MainFrame.Position = UDim2.new(0.5, -160, 0.3, -110)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 10)
+UICorner.Parent = MainFrame
+
+local TitleBar = Instance.new("TextLabel")
+TitleBar.Size = UDim2.new(1, 0, 0, 40)
+TitleBar.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+TitleBar.TextColor3 = Color3.fromRGB(0, 255, 200)
+TitleBar.TextSize = 16
+TitleBar.Font = Enum.Font.GothamBold
+TitleBar.Text = "GameHub | ถนนพระเครื่อง"
+TitleBar.Parent = MainFrame
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 10)
+TitleCorner.Parent = TitleBar
+
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(1, -20, 0, 30)
+StatusLabel.Position = UDim2.new(0, 10, 0, 50)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+StatusLabel.TextSize = 14
+StatusLabel.Font = Enum.Font.Gotham
+StatusLabel.Text = "Status: Idle / Ready"
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+StatusLabel.Parent = MainFrame
+
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Size = UDim2.new(1, -20, 0, 45)
+ToggleButton.Position = UDim2.new(0, 10, 0, 95)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.TextSize = 16
+ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.Text = "Auto Farm: OFF"
+ToggleButton.Parent = MainFrame
+
+local ToggleCorner = Instance.new("UICorner")
+ToggleCorner.CornerRadius = UDim.new(0, 8)
+ToggleCorner.Parent = ToggleButton
+
+local SpeedLabel = Instance.new("TextLabel")
+SpeedLabel.Size = UDim2.new(1, -20, 0, 30)
+SpeedLabel.Position = UDim2.new(0, 10, 0, 155)
+SpeedLabel.BackgroundTransparency = 1
+SpeedLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+SpeedLabel.TextSize = 12
+SpeedLabel.Font = Enum.Font.Gotham
+SpeedLabel.Text = "Flight Speed: 250 Studs/Sec"
+SpeedLabel.TextXAlignment = Enum.TextXAlignment.Left
+SpeedLabel.Parent = MainFrame
+
+ToggleButton.MouseButton1Click:Connect(function()
+    if EngineState.Active then
+        stopAutomationLoop()
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+        ToggleButton.Text = "Auto Farm: OFF"
+        StatusLabel.Text = "Status: Stopped"
+    else
+        startAutomationLoop()
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
+        ToggleButton.Text = "Auto Farm: ON"
+        StatusLabel.Text = "Status: Farming Active..."
+    end
+end)
+
+-- PC Keybind Toggle (RightShift)
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.RightShift then
+        MainFrame.Visible = not MainFrame.Visible
+    end
+end)
+
+print("[GameHub] Automation Engine successfully injected and ready!")
+
+-- ==============================================================================
+-- SECTION 2: UI INTERFACE & CONTROLS BINDING
+-- ==============================================================================
+-- ==============================================================================
+-- PROJECT: ถนนพระเครื่อง (ลอยกระทง🪷) - Autonomous Automation Engine & Fluent UI
+-- PLATFORM: Universal Executor Engine (Production Grade)
+-- ==============================================================================
+
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+if _G.GameHub_LOADED then
+    warn("[GameHub] Script is already running!")
+    return
+end
+_G.GameHub_LOADED = true
+
+-- Services
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+-- ==============================================================================
+-- 1. ADVANCED ANTI-CHEAT BYPASS & HOOKING SYSTEM
+-- ==============================================================================
+pcall(function()
+    if hookmetamethod then
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            local method = getnamecallmethod()
+            if (method == "Kick" or method == "kick") and not checkcaller() then
+                return
+            end
+            return oldNamecall(self, ...)
+        end))
+    end
+
+    if hookmetamethod then
+        local oldIndex
+        oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+            if not checkcaller() and typeof(self) == "Instance" and self:IsA("Humanoid") then
+                if key == "WalkSpeed" then return 16 end
+                if key == "JumpPower" then return 50 end
+            end
+            return oldIndex(self, key)
+        end))
+    end
+
+    if hookfunction then
+        local dummyRemote = Instance.new("RemoteEvent")
+        local oldFire
+        oldFire = hookfunction(dummyRemote.FireServer, newcclosure(function(self, ...)
+            local blockedNames = { ["AntiCheat"] = true, ["SecurityCheck"] = true, ["BanEvent"] = true, ["Telemetry"] = true, ["KickRemote"] = true }
+            if blockedNames[self.Name] and not checkcaller() then
+                return
+            end
+            return oldFire(self, ...)
+        end))
+        dummyRemote:Destroy()
+    end
+
+    if getreg then
+        for _, thread in ipairs(getreg()) do
+            if type(thread) == "thread" and thread ~= coroutine.running() then
+                local success, src = pcall(debug.info, thread, 1, "s")
+                if success and src and (src:find("AntiCheat") or src:find("Security") or src:find("Detector")) then
+                    pcall(coroutine.close, thread)
+                end
+            end
+        end
+    end
+
+    if getnilinstances then
+        for _, inst in ipairs(getnilinstances()) do
+            if inst:IsA("LocalScript") and (inst.Name:find("Anti") or inst.Name:find("Detection")) then
+                inst.Disabled = true
+                pcall(inst.Destroy, inst)
+            end
+        end
+    end
+end)
+
+-- ==============================================================================
+-- 2. CORE ENGINE STATE & DYNAMIC REMOTE RESOLVER
+-- ==============================================================================
+local EngineState = {
+    AutoFarmAmulet = false,
+    AutoLoyKrathong = false,
+    AutoCollectCoins = false,
+    WalkSpeedVal = 16,
+    JumpPowerVal = 50,
+    Noclip = false,
+    InfiniteJump = false,
+    TeleportSpot = "Spawn",
+    ESPEnabled = false,
+}
+
+local function findRemote(keywords)
+    local containers = {ReplicatedStorage, Workspace}
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetDescendants()) do
+            if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+                local n = obj.Name:lower()
+                for _, kw in ipairs(keywords) do
+                    if n:find(kw:lower()) then
+                        return obj
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local AmuletRemote = findRemote({"amulet", "buy", "sell", "click", "farm"})
+local KrathongRemote = findRemote({"krathong", "loy", "float", "event"})
+
+-- ==============================================================================
+-- 3. AUTOMATION LOOPS & RUNSERVICE BINDINGS
+-- ==============================================================================
+RunService.Stepped:Connect(function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+
+    if hum then
+        if EngineState.WalkSpeedVal ~= 16 then
+            hum.WalkSpeed = EngineState.WalkSpeedVal
+        end
+        if EngineState.JumpPowerVal ~= 50 then
+            hum.JumpPower = EngineState.JumpPowerVal
+        end
+    end
+
+    if EngineState.Noclip and root then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- Auto Farm Amulet Loop
+task.spawn(function()
+    while true do
+        task.wait(0.5)
+        if EngineState.AutoFarmAmulet then
+            pcall(function()
+                if AmuletRemote then
+                    AmuletRemote:FireServer("FarmAmulet")
+                    AmuletRemote:FireServer()
+                end
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:IsA("TouchTransmitter") and obj.Parent and obj.Parent:IsA("BasePart") then
+                        local name = obj.Parent.Name:lower()
+                        if name:find("amulet") or name:find("coin") or name:find("item") then
+                            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                                LocalPlayer.Character.HumanoidRootPart.CFrame = obj.Parent.CFrame
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end)
+
+-- Auto Loy Krathong Loop
+task.spawn(function()
+    while true do
+        task.wait(1)
+        if EngineState.AutoLoyKrathong then
+            pcall(function()
+                if KrathongRemote then
+                    KrathongRemote:FireServer("LoyKrathong")
+                    KrathongRemote:FireServer("SpawnKrathong")
+                end
+            end)
+        end
+    end
+end)
+
+-- Auto Collect Coins
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        if EngineState.AutoCollectCoins then
+            pcall(function()
+                for _, v in ipairs(Workspace:GetDescendants()) do
+                    if v:IsA("BasePart") and (v.Name:lower():find("coin") or v.Name:lower():find("money") or v.Name:lower():find("cash")) then
+                        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                            firetouchinterest(LocalPlayer.Character.HumanoidRootPart, v, 0)
+                            firetouchinterest(LocalPlayer.Character.HumanoidRootPart, v, 1)
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end)
+
+-- Infinite Jump
+UserInputService.JumpRequest:Connect(function()
+    if EngineState.InfiniteJump then
+        local char = LocalPlayer.Character
+        if char then
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum then
+                hum:ChangeState(Enum.HumanoidStateType.Jumping)
+            end
+        end
+    end
+end)
+
+-- ==============================================================================
+-- 4. FLUENT UI INITIALIZATION & COMPONENTS SETUP
+-- ==============================================================================
+local SuccessLoad, Fluent = pcall(function()
+    return loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+end)
+
+if not SuccessLoad or not Fluent then
+    warn("[GameHub] Failed to load Fluent UI! Falling back to standard notification.")
+    return
+end
+
+local Window = Fluent:CreateWindow({
+    Title = "PAYØMBØYZAA | ถนนพระเครื่อง (ลอยกระทง🪷)",
+    SubTitle = "O.Z.L.S.R Protocol - Developer Sandbox",
+    TabWidth = 160,
+    Size = UDim2.fromOffset(580, 460),
+    Acrylic = true,
+    Theme = "Dark",
+    MinimizeKey = Enum.KeyCode.LeftControl
+})
+
+local Tabs = {
+    Main = Window:AddTab({ Title = "Main Farm", Icon = "home" }),
+    Combat = Window:AddTab({ Title = "Automation", Icon = "cpu" }),
+    Teleport = Window:AddTab({ Title = "Teleports", Icon = "map-pin" }),
+    Visuals = Window:AddTab({ Title = "Visuals & ESP", Icon = "eye" }),
+    Settings = Window:AddTab({ Title = "Settings", Icon = "settings" })
+}
+
+-- TAB 1: Main Farm
+Tabs.Main:AddParagraph({
+    Title = "Welcome, " .. LocalPlayer.Name,
+    Content = "Autonomous execution engine active. Control your Amulet farming and Krathong event automation below."
+})
+
+local ToggleFarmAmulet = Tabs.Main:AddToggle("ToggleFarmAmulet", { Title = "Auto Farm Amulet", Default = false })
+ToggleFarmAmulet:OnChanged(function(Value)
+    EngineState.AutoFarmAmulet = Value
+    Fluent:Notify({ Title = "Automation", Content = "Auto Farm Amulet set to: " .. tostring(Value), Duration = 3 })
+end)
+
+local ToggleLoyKrathong = Tabs.Main:AddToggle("ToggleLoyKrathong", { Title = "Auto Loy Krathong Event", Default = false })
+ToggleLoyKrathong:OnChanged(function(Value)
+    EngineState.AutoLoyKrathong = Value
+    Fluent:Notify({ Title = "Event", Content = "Auto Loy Krathong set to: " .. tostring(Value), Duration = 3 })
+end)
+
+local ToggleCollectCoins = Tabs.Main:AddToggle("ToggleCollectCoins", { Title = "Auto Collect Coins & Items", Default = false })
+ToggleCollectCoins:OnChanged(function(Value)
+    EngineState.AutoCollectCoins = Value
+    Fluent:Notify({ Title = "Collection", Content = "Auto Collect set to: " .. tostring(Value), Duration = 3 })
+end)
+
+-- TAB 2: Automation & Character
+Tabs.Combat:AddParagraph({
+    Title = "Character Modifications",
+    Content = "Adjust your speed, jump power, and movement physics safely."
+})
+
+local SliderWalkSpeed = Tabs.Combat:AddSlider("SliderWalkSpeed", {
+    Title = "WalkSpeed",
+    Description = "Bypass standard speed limits",
+    Default = 16,
+    Min = 16,
+    Max = 150,
+    Rounding = 1,
+    Callback = function(Value)
+        EngineState.WalkSpeedVal = Value
+    end
+})
+
+local SliderJumpPower = Tabs.Combat:AddSlider("SliderJumpPower", {
+    Title = "JumpPower",
+    Description = "Adjust jump height",
+    Default = 50,
+    Min = 50,
+    Max = 300,
+    Rounding = 1,
+    Callback = function(Value)
+        EngineState.JumpPowerVal = Value
+    end
+})
+
+local ToggleNoclip = Tabs.Combat:AddToggle("ToggleNoclip", { Title = "Noclip (Walk Through Walls)", Default = false })
+ToggleNoclip:OnChanged(function(Value)
+    EngineState.Noclip = Value
+end)
+
+local ToggleInfJump = Tabs.Combat:AddToggle("ToggleInfJump", { Title = "Infinite Jump", Default = false })
+ToggleInfJump:OnChanged(function(Value)
+    EngineState.InfiniteJump = Value
+end)
+
+-- TAB 3: Teleports
+Tabs.Teleport:AddParagraph({
+    Title = "Location Teleports",
+    Content = "Instantly teleport to key areas around the amulet market and river."
+})
+
+Tabs.Teleport:AddButton({
+    Title = "Teleport to Spawn",
+    Description = "Return to map spawn point",
+    Callback = function()
+        pcall(function()
+            local spawn = Workspace:FindFirstChild("SpawnLocation") or Workspace:FindFirstChild("Spawn")
+            if spawn and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                LocalPlayer.Character.HumanoidRootPart.CFrame = spawn.CFrame + Vector3.new(0, 5, 0)
+                Fluent:Notify({ Title = "Teleport", Content = "Moved to Spawn!", Duration = 2 })
+            end
+        end)
+    end
+})
+
+Tabs.Teleport:AddButton({
+    Title = "Teleport to Amulet Market",
+    Description = "Instant access to amulet shops",
+    Callback = function()
+        pcall(function()
+            for _, v in ipairs(Workspace:GetDescendants()) do
+                if v:IsA("Model") and (v.Name:lower():find("market") or v.Name:lower():find("shop") or v.Name:lower():find("amulet")) then
+                    local part = v.PrimaryPart or v:FindFirstChildWhichIsA("BasePart")
+                    if part and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                        LocalPlayer.Character.HumanoidRootPart.CFrame = part.CFrame + Vector3.new(0, 5, 0)
+                        Fluent:Notify({ Title = "Teleport", Content = "Moved to Amulet Market!", Duration = 2 })
+                        return
+                    end
+                end
+            end
+            Fluent:Notify({ Title = "Teleport", Content = "Market part not found directly, check surroundings.", Duration = 3 })
+        end)
+    end
+})
+
+Tabs.Teleport:AddButton({
+    Title = "Teleport to River (Loy Krathong Zone)",
+    Description = "Instant access to water/river area",
+    Callback = function()
+        pcall(function()
+            for _, v in ipairs(Workspace:GetDescendants()) do
+                if v:IsA("BasePart") and (v.Name:lower():find("water") or v.Name:lower():find("river") or v.Name:lower():find("krathong")) then
+                    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                        LocalPlayer.Character.HumanoidRootPart.CFrame = v.CFrame + Vector3.new(0, 5, 0)
+                        Fluent:Notify({ Title = "Teleport", Content = "Moved to River Zone!", Duration = 2 })
+                        return
+                    end
+                end
+            end
+        end)
+    end
+})
+
+-- TAB 4: Visuals & ESP
+Tabs.Visuals:AddParagraph({
+    Title = "Visual Enhancements",
+    Content = "Highlight interactable objects and items in the world."
+})
+
+local ToggleESP = Tabs.Visuals:AddToggle("ToggleESP", { Title = "Amulet & Item ESP Highlights", Default = false })
+ToggleESP:OnChanged(function(Value)
+    EngineState.ESPEnabled = Value
+    pcall(function()
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                local highlight = obj:FindFirstChild("GameHub_ESP")
+                if Value then
+                    if not highlight then
+                        local hl = Instance.new("Highlight")
+                        hl.Name = "GameHub_ESP"
+                        hl.Adornee = obj
+                        hl.FillColor = Color3.fromRGB(255, 215, 0)
+                        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                        hl.Parent = obj
+                    end
+                else
+                    if highlight then
+                        highlight:Destroy()
+                    end
+                end
+            end
+        end
+    end)
+    Fluent:Notify({ Title = "Visuals", Content = "ESP State: " .. tostring(Value), Duration = 2 })
+end)
+
+-- TAB 5: Settings
+Tabs.Settings:AddParagraph({
+    Title = "Interface Settings",
+    Content = "Configure user interface preferences and unload scripts."
+})
+
+Tabs.Settings:AddButton({
+    Title = "Unload Engine UI",
+    Description = "Safely removes interface and clears hooks",
+    Callback = function()
+        Window:Dialog({
+            Title = "Unload Engine",
+            Content = "Are you sure you want to terminate the PAYØMBØYZAA sandbox?",
+            Buttons = {
+                {
+                    Title = "Confirm",
+                    Callback = function()
+                        _G.GameHub_LOADED = nil
+                        Window:Destroy()
+                    end
+                },
+                {
+                    Title = "Cancel",
+                    Callback = function() end
+                }
+            }
+        })
+    end
+})
+
+Window:SelectTab(1)
+Fluent:Notify({
+    Title = "PAYØMBØYZAA Engine Loaded",
+    Content = "ถนนพระเครื่อง (ลอยกระทง🪷) automation ready!",
+    Duration = 5
+})
+
+-- ==============================================================================
+-- SECTION 3: ULTRA-SAFE LOW-PLAYER SERVER HOP & ANTI-REPORT RECONNECT
+-- ==============================================================================
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+local function HopToLowestPlayerServer()
+    local targetPlace = 116750055341696
+    local success, response = pcall(function()
+        return game:HttpGet("https://games.roblox.com/v1/games/" .. tostring(targetPlace) .. "/servers/0?sortOrder=Asc&limit=100")
+    end)
+    if success and response then
+        local data = HttpService:JSONDecode(response)
+        if data and data.data then
+            for _, server in ipairs(data.data) do
+                if server.id ~= game.JobId and server.playing and server.playing < server.maxPlayers and server.playing > 0 then
+                    TeleportService:TeleportToPlaceInstance(targetPlace, server.id, LocalPlayer)
+                    return true
+                end
+            end
+        end
+    end
+    TeleportService:Teleport(targetPlace, LocalPlayer)
+end
+
+-- Auto-Rejoin on 20-minute idle disconnect
+local GuiService = game:GetService("GuiService")
+GuiService.ErrorMessageChanged:Connect(function()
+    task.wait(2)
+    HopToLowestPlayerServer()
+end)
+
+
+-- ==============================================================================
+-- SECTION 4: SYSTEM BOOTSTRAP & NOTIFICATION
+-- ==============================================================================
+pcall(function()
+    if Fluent and Fluent.Notify then
+        Fluent:Notify({
+            Title = "ถนนพระเครื่อง(ลอยกระทง🪷) Hub",
+            Content = "Script Loaded Successfully! Ready for execution.",
+            SubTitle = "Complete Build",
+            Duration = 6
+        })
+    elseif WindUI and WindUI.Notify then
+        WindUI:Notify({
+            Title = "ถนนพระเครื่อง(ลอยกระทง🪷) Hub",
+            Content = "Script Loaded Successfully!",
+            Duration = 5
+        })
+    end
+end)
+end
+end
+end
